@@ -1,0 +1,394 @@
+<!-- 背景デコレーション -->
+<div class="bg-decorations" aria-hidden="true">
+  <div class="blob blob-yellow"></div>
+  <div class="blob blob-sky"></div>
+  <div class="blob blob-pink"></div>
+</div>
+
+<!-- アプリ共通ヘッダー -->
+<header class="app-header">
+  <div class="header-inner">
+    <div class="header-logo" (click)="backToSelect()">
+      <span class="logo-icon">✏️</span>
+      <span class="logo-text">さんすう チャレンジ！</span>
+    </div>
+    <div class="header-actions">
+      <button class="header-btn" (click)="openStamps()" title="がんばりスタンプ帳">
+        <span class="btn-icon">💮</span>
+        <span class="btn-label">スタンプ</span>
+      </button>
+      <button class="header-btn" (click)="audioService.toggleMute()" title="おとのきりかえ">
+        <span class="btn-icon">{{ audioService.isMuted() ? '🔇' : '🔊' }}</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- メインコンテンツ -->
+<main class="main-container">
+
+  <!-- ============================================================
+       1. スタート ＆ 単元選択画面
+       ============================================================ -->
+  @if (screenState() === 'select') {
+    <div class="card start-card">
+      <div class="hero-icons">🌸 ✏️ 🌸</div>
+      <h1 class="main-title">
+        まいにち たのしく！<br>
+        さんすう タイムアタック
+      </h1>
+      <p class="sub-lead">ちょうせんする もんだいを えらんでね</p>
+
+      <!-- カテゴリ切り替えタブ -->
+      <div class="category-tabs">
+        <button 
+          class="cat-tab" 
+          [class.active]="selectedCategory() === 'all'" 
+          (click)="selectCategory('all')">
+          ぜんぶ
+        </button>
+        <button 
+          class="cat-tab" 
+          [class.active]="selectedCategory() === 'subtraction'" 
+          (click)="selectCategory('subtraction')">
+          − ひきざん
+        </button>
+        <button 
+          class="cat-tab" 
+          [class.active]="selectedCategory() === 'addition'" 
+          (click)="selectCategory('addition')">
+          + たしざん
+        </button>
+        <button 
+          class="cat-tab" 
+          [class.active]="selectedCategory() === 'multiplication'" 
+          (click)="selectCategory('multiplication')">
+          × 九九
+        </button>
+      </div>
+
+      <!-- 単元リスト（グリッド） -->
+      <div class="unit-grid">
+        @for (unit of filteredUnits(); track unit.id) {
+          <button 
+            type="button"
+            class="unit-card"
+            [class.selected]="selectedUnit().id === unit.id"
+            (click)="selectUnit(unit)">
+            <div class="unit-card-header">
+              <span class="unit-icon">{{ unit.icon }}</span>
+              <span class="grade-badge">{{ unit.gradeBadge }}</span>
+            </div>
+            <div class="unit-title">{{ unit.title }}</div>
+            <div class="unit-subtitle">{{ unit.subTitle }}</div>
+            
+            @if (storageService.getBestRecord(unit.id); as record) {
+              <div class="unit-record-tag">
+                👑 {{ record.bestTimeSeconds }}秒
+              </div>
+            }
+          </button>
+        }
+      </div>
+
+      <!-- 設定エリア：問題数選択 & ベストタイム -->
+      <div class="settings-box">
+        <div class="settings-row">
+          <span class="settings-label">📝 もんだいすう：</span>
+          <div class="count-selector">
+            <button 
+              type="button" 
+              class="count-btn" 
+              [class.active]="questionCount() === 10" 
+              (click)="setQuestionCount(10)">
+              10もん
+            </button>
+            <button 
+              type="button" 
+              class="count-btn" 
+              [class.active]="questionCount() === 20" 
+              (click)="setQuestionCount(20)">
+              20もん
+            </button>
+          </div>
+        </div>
+
+        <div class="best-time-box">
+          <div class="best-label">👑 さいこう きろく（{{ selectedUnit().title }}）</div>
+          <div class="best-value">
+            @if (currentBestRecord(); as record) {
+              ⭐ <span class="highlight">{{ record.bestTimeSeconds }} びょう</span>（まんてん！）
+            } @else {
+              まだ きろくが ありません
+            }
+          </div>
+        </div>
+      </div>
+
+      <!-- スタートボタン -->
+      <button 
+        type="button" 
+        class="start-btn action-btn-3d" 
+        (click)="startQuiz()">
+        スタート！ 🚀
+      </button>
+
+      <div class="keyboard-tip">
+        ※ パソコンのキーボードのすうじキーでも あそべます
+      </div>
+    </div>
+  }
+
+  <!-- ============================================================
+       2. クイズ画面（前回のHTMLのUIを完全継承・昇華）
+       ============================================================ -->
+  @if (screenState() === 'quiz' && currentQuestion()) {
+    <div class="quiz-container">
+      
+      <!-- 上部ステータスバー -->
+      <div class="status-bar">
+        <div class="status-left">
+          <span class="unit-badge">{{ selectedUnit().gradeBadge }} • {{ selectedUnit().title }}</span>
+          <div class="q-counter">
+            <span class="q-current">{{ currentIndex() + 1 }}</span>
+            <span class="q-slash">/ {{ questions().length }}</span>
+          </div>
+        </div>
+
+        <!-- タイマー -->
+        <div class="timer-box">
+          <span class="timer-icon">⏱️</span>
+          <span class="timer-digits">{{ elapsedTime().toFixed(1) }}</span>
+          <span class="timer-unit">びょう</span>
+        </div>
+
+        <!-- 正解数カウント -->
+        <div class="correct-badge">
+          <span class="badge-icon">⭕</span>
+          <span class="badge-num">{{ correctCount() }}</span>
+        </div>
+      </div>
+
+      <!-- プログレスバー -->
+      <div class="progress-track">
+        <div class="progress-fill" [style.width.%]="progressPercent()"></div>
+      </div>
+
+      <!-- 問題カード -->
+      <div class="problem-card">
+        <!-- フィードバック表示（⭕ 丸・❌ バツ） -->
+        @if (feedbackState() === 'correct') {
+          <div class="feedback-overlay correct animate-feedback">
+            <span class="feedback-icon">⭕</span>
+          </div>
+        }
+        @if (feedbackState() === 'wrong') {
+          <div class="feedback-overlay wrong animate-feedback">
+            <span class="feedback-icon">❌</span>
+          </div>
+        }
+
+        <!-- 算数式表示エリア -->
+        <div class="equation-row">
+          <span class="operand operand-a">{{ currentQuestion()!.numA }}</span>
+          <span class="operator-sign">{{ currentQuestion()!.operator }}</span>
+          <span class="operand operand-b">{{ currentQuestion()!.numB }}</span>
+          <span class="equal-sign">=</span>
+          <div 
+            class="answer-box" 
+            [class.filled]="inputBuffer().length > 0"
+            [class.correct]="feedbackState() === 'correct'"
+            [class.wrong]="feedbackState() === 'wrong'">
+            {{ inputBuffer() || '?' }}
+          </div>
+        </div>
+
+        <!-- 桁数ガイド -->
+        <div class="digits-guide">
+          @if (currentQuestion()!.expectedDigits >= 2) {
+            💡 こたえは {{ currentQuestion()!.expectedDigits }}けた（すうじを {{ currentQuestion()!.expectedDigits }}かい おしてね）
+          }
+        </div>
+      </div>
+
+      <!-- こども専用 3D テンキーパッド -->
+      <div class="keypad-panel">
+        <div class="keypad-grid-top">
+          <button type="button" class="key-btn" (pointerdown)="onKeyPadPress('7')">7</button>
+          <button type="button" class="key-btn" (pointerdown)="onKeyPadPress('8')">8</button>
+          <button type="button" class="key-btn" (pointerdown)="onKeyPadPress('9')">9</button>
+
+          <button type="button" class="key-btn" (pointerdown)="onKeyPadPress('4')">4</button>
+          <button type="button" class="key-btn" (pointerdown)="onKeyPadPress('5')">5</button>
+          <button type="button" class="key-btn" (pointerdown)="onKeyPadPress('6')">6</button>
+
+          <button type="button" class="key-btn" (pointerdown)="onKeyPadPress('1')">1</button>
+          <button type="button" class="key-btn" (pointerdown)="onKeyPadPress('2')">2</button>
+          <button type="button" class="key-btn" (pointerdown)="onKeyPadPress('3')">3</button>
+        </div>
+
+        <div class="keypad-grid-bottom">
+          <button type="button" class="key-btn clear-btn" (pointerdown)="onClearPress()">
+            けす ⌫
+          </button>
+          <button type="button" class="key-btn zero-btn" (pointerdown)="onKeyPadPress('0')">
+            0
+          </button>
+          @if (currentQuestion()!.expectedDigits >= 2) {
+            <button type="button" class="key-btn enter-btn" (pointerdown)="onSubmitCurrentBuffer()">
+              決定
+            </button>
+          }
+        </div>
+      </div>
+
+    </div>
+  }
+
+  <!-- ============================================================
+       3. 結果発表画面
+       ============================================================ -->
+  @if (screenState() === 'result' && lastResult(); as res) {
+    <div class="card result-card">
+      <div class="result-badge animate-bounce">
+        @if (res.isPerfect) {
+          💮
+        } @else if (res.correctCount >= res.totalQuestions * 0.8) {
+          🌟
+        } @else {
+          💪
+        }
+      </div>
+
+      <div class="result-unit-tag">
+        もんだい：{{ res.unitTitle }}
+      </div>
+
+      @if (res.isPerfect) {
+        <h2 class="result-praise perfect">たいへん よくできました！</h2>
+        <p class="result-sub-lead">{{ res.totalQuestions }}もん ぜんぶ クリア！</p>
+      } @else if (res.correctCount >= res.totalQuestions * 0.8) {
+        <h2 class="result-praise great">すごい！ おしい、あとすこし！</h2>
+        <p class="result-sub-lead">{{ res.totalQuestions }}もん クリア！</p>
+      } @else {
+        <h2 class="result-praise good">がんばったね！ つぎも ちょうせん！</h2>
+        <p class="result-sub-lead">{{ res.totalQuestions }}もん クリア！</p>
+      }
+
+      @if (isNewRecord()) {
+        <div class="new-record-banner">
+          🎉 さいこう きろく こうしん！！ 🎉
+        </div>
+      }
+
+      <!-- スコアとタイム -->
+      <div class="result-stats-grid">
+        <div class="stat-card time">
+          <div class="stat-label">⏱️ かかった じかん</div>
+          <div class="stat-value">
+            <span class="value-num">{{ res.elapsedSeconds.toFixed(1) }}</span>
+            <span class="value-unit">びょう</span>
+          </div>
+        </div>
+
+        <div class="stat-card score">
+          <div class="stat-label">⭕ せいかいすう</div>
+          <div class="stat-value">
+            <span class="value-num">{{ res.correctCount }}</span>
+            <span class="value-total">/ {{ res.totalQuestions }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 間違えた問題のふりかえりリスト -->
+      @if (res.mistakes.length > 0) {
+        <div class="mistakes-box">
+          <div class="mistakes-header">✏️ まちがえた もんだい：</div>
+          <div class="mistakes-list">
+            @for (m of res.mistakes; track m.id) {
+              <div class="mistake-item">
+                <span class="m-equation">{{ m.numA }} {{ m.operator }} {{ m.numB }} = </span>
+                <span class="m-correct">{{ m.answer }}</span>
+                <span class="m-user">（きみのこたえ: {{ m.userAnswer }}）</span>
+              </div>
+            }
+          </div>
+        </div>
+      }
+
+      <!-- アクションボタン群 -->
+      <div class="result-actions">
+        <!-- 間違えた問題がある場合：リベンジ特訓ボタン -->
+        @if (res.mistakes.length > 0) {
+          <button 
+            type="button" 
+            class="btn-revenge action-btn-3d" 
+            (click)="startQuiz(true)">
+            まちがえた もんだいだけ リベンジ！ ✏️
+          </button>
+        }
+
+        <button 
+          type="button" 
+          class="btn-retry action-btn-3d" 
+          (click)="startQuiz(false)">
+          もういちど チャレンジ！ 🔁
+        </button>
+
+        <button 
+          type="button" 
+          class="btn-change-mode" 
+          (click)="backToSelect()">
+          もんだいを えらびなおす 🏠
+        </button>
+      </div>
+
+    </div>
+  }
+
+  <!-- ============================================================
+       4. がんばりスタンプ帳モーダル
+       ============================================================ -->
+  @if (screenState() === 'stamps') {
+    <div class="card stamps-card">
+      <div class="stamps-header">
+        <span class="stamps-title-icon">💮</span>
+        <h2 class="stamps-title">がんばり スタンプちょう</h2>
+      </div>
+      <p class="stamps-lead">べんきょうした ひに スタンプが つくよ！</p>
+
+      <!-- 累計問数サマリー -->
+      <div class="total-solved-badge">
+        これまでに といた もんだい：
+        <span class="highlight">{{ storageService.totalSolved() }}</span> もん！
+      </div>
+
+      <!-- 当月カレンダーグリッド -->
+      <div class="calendar-grid">
+        @for (dayItem of currentMonthDays(); track dayItem.dateStr) {
+          <div class="calendar-cell" [class.has-stamp]="dayItem.hasStamp">
+            <span class="cal-day">{{ dayItem.day }}</span>
+            @if (dayItem.hasStamp) {
+              <span class="cal-stamp animate-pop">
+                {{ dayItem.stampType === 'crown' ? '👑' : '💮' }}
+              </span>
+            }
+          </div>
+        }
+      </div>
+
+      <button type="button" class="btn-change-mode close-stamps-btn" (click)="closeStamps()">
+        とじる ✕
+      </button>
+    </div>
+  }
+
+</main>
+
+<!-- フッター -->
+<footer class="app-footer">
+  小学生 算数ドリル • 成長にあわせてステップアップ
+</footer>
+
+<!-- 紙吹雪用 Canvas -->
+<canvas #confettiCanvas class="confetti-canvas"></canvas>
